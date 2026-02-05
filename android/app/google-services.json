@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "1062940912434",
+    "project_id": "esas-49934",
+    "storage_bucket": "esas-49934.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1062940912434:android:52af476307d97edf9a852b",
+        "android_client_info": {
+          "package_name": "com.example.esas_mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1062940912434-vv7861v25kvieun81s3tck1o2crl5g5o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCz6wQVqxw7KP8gb7jaIFvS6hcKpX_oBcs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1062940912434-vv7861v25kvieun81s3tck1o2crl5g5o.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1062940912434-sjil6r2a1edtje3hfb7rukq21ukdunqp.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.esasMobile"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
