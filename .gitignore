@@ -46,3 +46,5 @@ app.*.map.json
 
 **/core/constant/apikeys.dart
 secrets.properties
+# Firebase config (contains project keys) — keep local only
+/lib/firebase_options.dart

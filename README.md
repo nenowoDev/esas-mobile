@@ -1,4 +1,4 @@
-# ESAS Mobile (SDARY Pool)
+# ESAS Mobile 
 
 Flutter mobile app for the **E-hailing School Transport / pooled ride** system —
 the guardian (parent/teacher) and driver client. Part of the SDARY/ESAS FYP
@@ -41,11 +41,7 @@ flutter build apk           # release Android build
 - **Firebase:** standard `google-services.json` / `firebase_options.dart`.
 - **App config doc:** `/appConfig/default` must carry `schoolLocation` (GeoPoint), `schoolAddress`, `schoolName`, and `pricePerKm` (number; falls back to `kDefaultPricePerKm = 1.5`).
 
-## Live location & feed model (cost-aware)
+## Live location & feed model
 - **Live ride** → driver pushes GPS over **WebSocket** (buffered on the VPS, relayed to watchers); the ride doc `currentLocation` is heartbeated to Firestore every 30 s. No per-tick Firestore writes.
 - **Completed ride** → the path is persisted once to `rides/{id}/locationLogs` as ~10k-point segments; readers **query Firestore** and replay. Saves reads (watchers) + writes (driver).
 - Camera feed: driver streams RTMP → VPS → YouTube/HLS; watchers play `ride.youtubeUrl`.
-
-## Docs
-- `docs/` — `schemev2.md` (Firestore schema; see `audit-issues-2026-06.md §B` for wire-format reconciliations), `architecture/` (routes, state/sequence diagrams, known bugs), `firebaserules.md`, `todo.md`.
-- SRS/SDD/STD live under `X:\UTM\Sem6\PSM1\PSM1-doc\Final` (use-case docs in `Final/SRS/`).
