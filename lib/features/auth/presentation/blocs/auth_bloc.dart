@@ -27,6 +27,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   bool _oauthOnboardingPending = false;
 
+  // Identity established at sign-in. If a later profile-stream tick surfaces a
+  // different account/role (a stale session reloading another profile), we force
+  // a clean re-login instead of silently switching workspaces.
+  String? _sessionUid;
+  String? _sessionRole;
+
   AuthBloc({
     required WatchCurrentUser watchCurrentUser,
     required LoginWithEmail loginWithEmail,
@@ -72,10 +78,26 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final user = event.user;
     if (user != null) {
       _oauthOnboardingPending = false;
+
+      // Stale-session guard: a reload surfaced a different account or role than
+      // the one we signed in as → force a clean re-login rather than flipping
+      // the dashboard to the wrong (e.g. driver) workspace.
+      if (_sessionUid != null &&
+          (user.id != _sessionUid || user.role.name != _sessionRole)) {
+        _sessionUid = null;
+        _sessionRole = null;
+        add(AuthLogoutRequested());
+        return;
+      }
+
+      _sessionUid = user.id;
+      _sessionRole = user.role.name;
       emit(AuthAuthenticated(user: user));
     } else if (_oauthOnboardingPending) {
       emit(AuthOAuthOnboardingRequired());
     } else {
+      _sessionUid = null;
+      _sessionRole = null;
       emit(AuthUnauthenticated());
     }
   }
