@@ -157,12 +157,25 @@ class RideDispatchBloc extends Bloc<RideDispatchEvent, RideDispatchState> {
         ),
         errorMessage: failure.message,
       )),
-      (_) => emit(state.copyWith(
-        rejectingStudentIds: _removeFrom(
-          state.rejectingStudentIds,
-          event.studentId,
-        ),
-      )),
+      (_) {
+        // If that was the last live request, the data source tears the (not-yet-
+        // started) ride down and releases the driver. Navigate back to the
+        // dashboard instead of waiting for the ride-gone stream error.
+        final liveRemaining = state.allStudents.where((s) =>
+            s.studentId != event.studentId &&
+            (s.studentStatus == StudentRideStatus.pending ||
+                s.studentStatus == StudentRideStatus.accepted));
+        if (liveRemaining.isEmpty) {
+          emit(state.copyWith(status: RideDispatchStatus.released));
+          return;
+        }
+        emit(state.copyWith(
+          rejectingStudentIds: _removeFrom(
+            state.rejectingStudentIds,
+            event.studentId,
+          ),
+        ));
+      },
     );
   }
 
@@ -206,6 +219,13 @@ class RideDispatchBloc extends Bloc<RideDispatchEvent, RideDispatchState> {
   }
 
   void _onStreamError(_StreamError event, Emitter<RideDispatchState> emit) {
+    // Backstop: if the ride doc vanished (torn down after the last request was
+    // rejected) the watcher reports "not found" — treat that as a clean release
+    // rather than an error screen.
+    if (event.message.toLowerCase().contains('not found')) {
+      emit(state.copyWith(status: RideDispatchStatus.released));
+      return;
+    }
     emit(state.copyWith(
       status: RideDispatchStatus.error,
       errorMessage: event.message,

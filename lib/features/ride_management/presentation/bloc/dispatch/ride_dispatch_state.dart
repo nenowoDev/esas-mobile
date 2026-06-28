@@ -6,6 +6,7 @@ enum RideDispatchStatus {
   ready,
   startingRide,
   navigating,
+  released, // last request rejected → ride torn down, return to dashboard
   error,
 }
 

@@ -186,9 +186,45 @@ class RideManagementRemoteDataSourceImpl
     required String rideId,
     required String studentId,
   }) async {
-    await _rideStudents(rideId).doc(studentId).update({
+    // Mark the student rejected and release them from this ride so they're free
+    // to book again (mirrors cancelRideStudent / markStudentDroppedOff).
+    final batch = firestore.batch();
+    batch.update(_rideStudents(rideId).doc(studentId), {
       'studentStatus': StudentRideStatus.rejected.name,
     });
+    batch.update(_studentDoc(studentId), {'activeRideId': null});
+    await batch.commit();
+
+    // If no live passenger remains, tear the ride down and release the driver —
+    // otherwise a driver whose only/last request is rejected stays bound to a
+    // zombie pending ride.
+    final studentsSnap = await _rideStudents(rideId).get();
+    final hasLivePassenger = studentsSnap.docs.any((d) {
+      final status =
+          (d.data() as Map<String, dynamic>)['studentStatus'] as String?;
+      return status == StudentRideStatus.pending.name ||
+          status == StudentRideStatus.accepted.name ||
+          status == StudentRideStatus.pickedUp.name;
+    });
+    if (hasLivePassenger) return;
+
+    // Only auto-tear-down a ride that never started. A live (open/full) ride is
+    // owned by completeRide; we never delete one out from under the driver.
+    final rideSnap = await _rideDoc(rideId).get();
+    final rideData = rideSnap.data() as Map<String, dynamic>?;
+    if (rideData == null) return;
+    if (rideData['rideStatus'] != RideStatus.pending.name) return;
+
+    final driverId = rideData['driverId'] as String?;
+    final teardown = firestore.batch();
+    if (driverId != null) {
+      teardown.update(_userDoc(driverId), {'activeRideId': null});
+    }
+    for (final doc in studentsSnap.docs) {
+      teardown.delete(doc.reference);
+    }
+    teardown.delete(_rideDoc(rideId));
+    await teardown.commit();
   }
 
   @override

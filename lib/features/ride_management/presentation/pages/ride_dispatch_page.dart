@@ -16,10 +16,20 @@ class RideDispatchPage extends StatelessWidget {
     return BlocListener<RideDispatchBloc, RideDispatchState>(
       listenWhen: (prev, curr) =>
           curr.status == RideDispatchStatus.navigating ||
+          curr.status == RideDispatchStatus.released ||
           (prev.errorMessage != curr.errorMessage && curr.errorMessage != null),
       listener: (context, state) {
         if (state.status == RideDispatchStatus.navigating) {
           context.go('/active-ride');
+        }
+        if (state.status == RideDispatchStatus.released) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Request declined — no passengers left, ride closed.'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          context.go('/dashboard');
         }
         if (state.errorMessage != null) {
           ScaffoldMessenger.of(context).showSnackBar(
