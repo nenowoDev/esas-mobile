@@ -183,13 +183,18 @@ class RideTrackingState extends Equatable {
 
     if (windowStart == null && windowEnd == null) return locationHistory;
 
-    return locationHistory.where((e) {
+    final sliced = locationHistory.where((e) {
       if (windowStart != null && e.timestamp.isBefore(windowStart)) {
         return false;
       }
       if (windowEnd != null && e.timestamp.isAfter(windowEnd)) return false;
       return true;
     }).toList();
+
+    // Fail-safe: if the pickup/drop-off window excludes everything (missing or
+    // skewed completedAt timestamps), replay the full ride rather than a blank
+    // map — this restores the pre-slicing behaviour that always worked.
+    return sliced.isEmpty ? locationHistory : sliced;
   }
 
   RideTrackingState copyWith({
