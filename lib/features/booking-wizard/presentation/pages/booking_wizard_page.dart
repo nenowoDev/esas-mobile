@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../shared/domain/entities/user.dart';
 import '../blocs/booking_wizard_bloc.dart';
 
 class BookingWizardPage extends StatelessWidget {
@@ -542,11 +544,13 @@ class BookingWizardPage extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(color: Colors.grey[200]!),
           ),
-          child: InkWell(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+          InkWell(
             onTap: () => context.read<BookingWizardBloc>().add(
               BookingDriverSelected(driver),
             ),
-            borderRadius: BorderRadius.circular(16),
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Row(
@@ -662,9 +666,164 @@ class BookingWizardPage extends StatelessWidget {
               ),
             ),
           ),
+          Divider(height: 1, thickness: 1, color: Colors.grey[200]),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              onPressed: () => _showDriverDetailsSheet(context, driver),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryBlue,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: const RoundedRectangleBorder(),
+              ),
+              icon: const Icon(Icons.badge_outlined, size: 18),
+              label: const Text(
+                'View more details',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+              ),
+            ),
+          ),
+            ],
+          ),
         );
       },
     );
+  }
+
+  /// UC012 — View Driver Details. Presentation-only: shows the full profile of
+  /// a driver already loaded in `availableDrivers` (no extra fetch).
+  void _showDriverDetailsSheet(BuildContext context, User driver) {
+    final vehicle = driver.vehicleInfo;
+    final bloc = context.read<BookingWizardBloc>();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.08),
+                      child: const Icon(
+                        Icons.directions_bus_filled_rounded,
+                        color: AppTheme.primaryBlue,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            driver.displayName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                              color: AppTheme.primaryBlue,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          _DriverStatusChip(isAvailable: driver.isAvailable ?? false),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                _DriverDetailRow(
+                  icon: Icons.phone_rounded,
+                  label: 'Phone',
+                  value: driver.phone.isEmpty ? 'Not provided' : driver.phone,
+                  onActionTap: driver.phone.isEmpty
+                      ? null
+                      : () => _dial(sheetContext, driver.phone),
+                  actionIcon: Icons.call_rounded,
+                ),
+                _DriverDetailRow(
+                  icon: Icons.email_outlined,
+                  label: 'Email',
+                  value: driver.email.isEmpty ? 'Not provided' : driver.email,
+                ),
+                _DriverDetailRow(
+                  icon: Icons.directions_car_filled_outlined,
+                  label: 'Vehicle',
+                  value: vehicle != null
+                      ? '${vehicle.color} ${vehicle.model}'.trim()
+                      : 'Not configured',
+                ),
+                _DriverDetailRow(
+                  icon: Icons.confirmation_number_outlined,
+                  label: 'Plate Number',
+                  value: vehicle?.vehicleNo.toUpperCase() ?? 'Not configured',
+                ),
+                _DriverDetailRow(
+                  icon: Icons.groups_rounded,
+                  label: 'Seat Capacity',
+                  value: vehicle != null ? '${vehicle.seatCapacity} seats' : 'Not configured',
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.primaryBlue,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      bloc.add(BookingDriverSelected(driver));
+                    },
+                    icon: const Icon(Icons.check_circle_outline_rounded),
+                    label: const Text(
+                      'Choose this driver',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _dial(BuildContext context, String phone) async {
+    final uri = Uri(scheme: 'tel', path: phone);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No dialer app available.')),
+      );
+    }
   }
 
   Widget _buildSummaryConfirmation(
@@ -798,6 +957,93 @@ class BookingWizardPage extends StatelessWidget {
               textAlign: TextAlign.right,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Driver-details sheet helpers (UC012) ─────────────────────────────────────
+
+class _DriverStatusChip extends StatelessWidget {
+  final bool isAvailable;
+  const _DriverStatusChip({required this.isAvailable});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isAvailable ? Colors.green[700]! : Colors.grey[600]!;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isAvailable ? Icons.check_circle_rounded : Icons.do_not_disturb_on_rounded,
+            size: 12,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isAvailable ? 'Available' : 'Unavailable',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DriverDetailRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback? onActionTap;
+  final IconData? actionIcon;
+
+  const _DriverDetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onActionTap,
+    this.actionIcon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: Colors.grey[500]),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 96,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.black87,
+              ),
+            ),
+          ),
+          if (onActionTap != null && actionIcon != null)
+            IconButton(
+              onPressed: onActionTap,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(actionIcon, size: 18, color: AppTheme.primaryBlue),
+            ),
         ],
       ),
     );

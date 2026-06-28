@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:esas_mobile/shared/domain/entities/location.dart';
 import '../../domain/services/distance_service.dart';
@@ -24,17 +25,34 @@ class GoogleMapsDistanceService implements DistanceService {
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        if (data['status'] == 'OK') {
+        final topStatus = data['status'];
+        if (topStatus == 'OK') {
           final element = data['rows'][0]['elements'][0];
-          if (element['status'] == 'OK') {
+          final elementStatus = element['status'];
+          if (elementStatus == 'OK') {
             final int distanceInMeters = element['distance']['value'];
             return distanceInMeters / 1000.0;
           }
+          debugPrint(
+            '[DistanceService] element status=$elementStatus for '
+            '(${origin.latitude},${origin.longitude})->'
+            '(${destination.latitude},${destination.longitude}) — using haversine',
+          );
+        } else {
+          debugPrint(
+            '[DistanceService] top status=$topStatus '
+            'error_message="${data['error_message'] ?? ''}" — using haversine',
+          );
         }
+      } else {
+        debugPrint(
+          '[DistanceService] HTTP ${response.statusCode}: ${response.body} — using haversine',
+        );
       }
 
       return _estimateDistanceInKm(origin, destination);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[DistanceService] request error: $e — using haversine');
       return _estimateDistanceInKm(origin, destination);
     }
   }
