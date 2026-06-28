@@ -6,7 +6,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:rtmp_broadcaster/camera.dart';
 
+import '../../../../core/util/injection_container.dart';
 import '../../../../shared/domain/entities/ride.dart';
+import '../../../../shared/domain/services/route_service.dart';
 import '../bloc/active_ride/active_ride_bloc.dart';
 import '../widgets/incoming_request_panel.dart';
 import '../widgets/passenger_manifest_list.dart';
@@ -32,6 +34,7 @@ class _ActiveRidePageState extends State<ActiveRidePage>
   CameraLensDirection _lensDirection = CameraLensDirection.back;
 
   bool _hasArrivedAtCurrentStop = false;
+  bool _cameraLocked = true;
 
   @override
   void initState() {
@@ -250,7 +253,16 @@ void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
                     stopOrder: state.ride?.stopOrder ?? const [],
                     visibleTrail: const [],
                     showPolyline: true,
-                    cameraLockedToDriver: true,
+                    cameraLockedToDriver: _cameraLocked,
+                    routeService: sl<RouteService>(),
+                  ),
+                ),
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 70,
+                  left: 16,
+                  child: _CameraLockButton(
+                    locked: _cameraLocked,
+                    onTap: () => setState(() => _cameraLocked = !_cameraLocked),
                   ),
                 ),
                 if (_cameraVisible)
@@ -689,6 +701,51 @@ class _TopBar extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Camera lock toggle
+// ══════════════════════════════════════════════════════════════════════════════
+
+class _CameraLockButton extends StatelessWidget {
+  final bool locked;
+  final VoidCallback onTap;
+  const _CameraLockButton({required this.locked, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: locked ? Colors.blue.shade700 : Colors.black54,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 2))],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              locked ? Icons.gps_fixed_rounded : Icons.gps_not_fixed_rounded,
+              color: Colors.white,
+              size: 13,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              locked ? 'Locked' : 'Free',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

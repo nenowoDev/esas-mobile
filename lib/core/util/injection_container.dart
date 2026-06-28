@@ -1,4 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:esas_mobile/core/constant/apikeys.dart';
+import 'package:esas_mobile/shared/data/services/fallback_route_service.dart';
+import 'package:esas_mobile/shared/data/services/google_route_service.dart';
+import 'package:esas_mobile/shared/data/services/osrm_route_service.dart';
+import 'package:esas_mobile/shared/domain/services/route_service.dart';
 import 'package:esas_mobile/core/util/booking_wizard_injection.dart';
 import 'package:esas_mobile/core/util/complaint_injection.dart';
 import 'package:esas_mobile/core/util/guardian_linking_injection.dart';
@@ -20,6 +25,17 @@ Future<void> initDependencyInjection() async {
   sl.registerLazySingleton<FirebaseFirestore>(() => FirebaseFirestore.instance);
   sl.registerLazySingleton<GoogleSignIn>(() => GoogleSignIn.instance);
   sl.registerLazySingleton<http.Client>(() => http.Client());
+
+  // Road-route geometry: Google Routes first, free OSRM server as fallback.
+  sl.registerLazySingleton<RouteService>(
+    () => FallbackRouteService([
+      GoogleRouteService(
+        client: sl<http.Client>(),
+        apiKey: ApiKeys.googleMapsPlacesKey,
+      ),
+      OsrmRouteService(client: sl<http.Client>()),
+    ]),
+  );
   initAuthInjection(sl);
   initDashboardInjection(sl);
   initBookingWizardInjection(sl);

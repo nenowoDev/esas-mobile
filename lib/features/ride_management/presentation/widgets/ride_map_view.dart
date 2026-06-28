@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../../shared/data/models/location_log_model.dart';
+import '../../../../shared/domain/entities/location.dart';
 import '../../../../shared/domain/entities/ride.dart';
+import '../../../../shared/domain/services/route_service.dart';
 
 class RideMapView extends StatefulWidget {
   final double? driverLat;
@@ -18,6 +20,12 @@ class RideMapView extends StatefulWidget {
   final bool showPolyline;
   final bool cameraLockedToDriver;
 
+  /// When provided, the widget fetches the real road route from the driver
+  /// through the remaining (uncompleted) stops and draws it instead of the
+  /// straight dashed connector. Falls back to the straight line if no route can
+  /// be computed. Pass null to keep the straight-line behaviour.
+  final RouteService? routeService;
+
   final void Function(GoogleMapController)? onMapCreated;
 
   const RideMapView({
@@ -30,6 +38,7 @@ class RideMapView extends StatefulWidget {
     this.visibleTrail = const [],
     this.showPolyline = true,
     this.cameraLockedToDriver = true,
+    this.routeService,
     this.onMapCreated,
   });
 
@@ -39,6 +48,68 @@ class RideMapView extends StatefulWidget {
 
 class _RideMapViewState extends State<RideMapView> {
   GoogleMapController? _controller;
+
+  // Decoded road geometry from the RouteService, drawn instead of the straight
+  // dashed connector. Refetched only when the remaining-stop set changes or the
+  // driver has moved meaningfully — not on every GPS tick.
+  List<LatLng> _roadRoute = const [];
+  String? _routeSig;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeFetchRoute();
+  }
+
+  List<RouteStop> get _remainingStops => widget.stopOrder
+      .where((s) => s.completedAt == null)
+      .toList()
+    ..sort((a, b) => a.sequenceOrder.compareTo(b.sequenceOrder));
+
+  List<Location> get _routeWaypoints => [
+        if (widget.driverLat != null && widget.driverLng != null)
+          Location(latitude: widget.driverLat!, longitude: widget.driverLng!),
+        ..._remainingStops.map((s) => s.location),
+      ];
+
+  String _signatureFor(List<Location> waypoints) {
+    final driver = (widget.driverLat != null && widget.driverLng != null)
+        ? '${widget.driverLat!.toStringAsFixed(3)},'
+            '${widget.driverLng!.toStringAsFixed(3)}'
+        : 'none';
+    final stops = _remainingStops
+        .map((s) =>
+            '${s.sequenceOrder}:${s.location.latitude},${s.location.longitude}')
+        .join('|');
+    return '$driver#$stops';
+  }
+
+  Future<void> _maybeFetchRoute() async {
+    final service = widget.routeService;
+    if (service == null || !widget.showPolyline) return;
+
+    final waypoints = _routeWaypoints;
+    if (waypoints.length < 2) {
+      if (_roadRoute.isNotEmpty && mounted) {
+        setState(() {
+          _roadRoute = const [];
+          _routeSig = null;
+        });
+      }
+      return;
+    }
+
+    final sig = _signatureFor(waypoints);
+    if (sig == _routeSig) return; // nothing material changed
+    _routeSig = sig;
+
+    final route = await service.getRoute(waypoints);
+    if (!mounted) return;
+    if (_routeSig != sig) return; // superseded by a newer fetch
+    setState(() {
+      _roadRoute = route.map((l) => LatLng(l.latitude, l.longitude)).toList();
+    });
+  }
 
   Set<Marker> get _markers {
     final markers = <Marker>{};
@@ -112,12 +183,23 @@ class _RideMapViewState extends State<RideMapView> {
       );
     }
 
-    final remaining = widget.stopOrder
-        .where((s) => s.completedAt == null)
-        .toList()
-      ..sort((a, b) => a.sequenceOrder.compareTo(b.sequenceOrder));
+    // Remaining route. Prefer the real road geometry from the RouteService;
+    // fall back to a straight dashed connector when no route is available yet.
+    final remaining = _remainingStops;
 
-    if (remaining.isNotEmpty) {
+    if (_roadRoute.length >= 2) {
+      polylines.add(
+        Polyline(
+          polylineId: const PolylineId('route_road'),
+          points: _roadRoute,
+          color: Colors.blue.shade400,
+          width: 5,
+          jointType: JointType.round,
+          startCap: Cap.roundCap,
+          endCap: Cap.roundCap,
+        ),
+      );
+    } else if (remaining.isNotEmpty) {
       final routePoints = <LatLng>[
         if (widget.driverLat != null && widget.driverLng != null)
           LatLng(widget.driverLat!, widget.driverLng!)
@@ -159,13 +241,20 @@ class _RideMapViewState extends State<RideMapView> {
   @override
   void didUpdateWidget(RideMapView old) {
     super.didUpdateWidget(old);
+
+    // Refresh the road route when the driver moves or stops change.
+    _maybeFetchRoute();
+
     if (!widget.cameraLockedToDriver) return;
     if (_controller == null) return;
 
     final latChanged = widget.driverLat != old.driverLat;
     final lngChanged = widget.driverLng != old.driverLng;
+    // Recenter when the driver moves, OR the moment the user re-locks the
+    // camera after panning away (false → true transition).
+    final justLocked = !old.cameraLockedToDriver;
 
-    if ((latChanged || lngChanged) &&
+    if ((latChanged || lngChanged || justLocked) &&
         widget.driverLat != null &&
         widget.driverLng != null) {
       _controller!.animateCamera(

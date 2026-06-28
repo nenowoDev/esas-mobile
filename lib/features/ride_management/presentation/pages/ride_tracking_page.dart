@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
+import '../../../../core/util/injection_container.dart';
 import '../../../../shared/domain/entities/ride.dart';
+import '../../../../shared/domain/services/route_service.dart';
 import '../../../complaint/presentation/widgets/file_complaint_sheet.dart';
 import '../bloc/ride_tracking/ride_tracking_bloc.dart';
 import '../widgets/passenger_manifest_list.dart';
@@ -78,6 +80,11 @@ class RideTrackingPage extends StatelessWidget {
                     visibleTrail: mapState.visibleTrail,
                     showPolyline: true,
                     cameraLockedToDriver: mapState.cameraLockedToDriver,
+                    // Live road route only; a completed-ride replay has no
+                    // "remaining" route to fetch.
+                    routeService: mapState.mode == RideTrackingMode.live
+                        ? sl<RouteService>()
+                        : null,
                   ),
                 ),
               ),
